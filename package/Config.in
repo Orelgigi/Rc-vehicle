@@ -1,0 +1,8 @@
+config BR2_PACKAGE_RC_VEHICLE
+    bool "rc-vehicle"
+    depends on BR2_TOOLCHAIN_HAS_THREADS
+    depends on BR2_PACKAGE_LIBGPIOD
+    depends on BR2_PACKAGE_C_PERIPHERY
+    depends on BR2_PACKAGE_NCURSES
+    help
+      RC Vehicle control application for Raspberry Pi 5.

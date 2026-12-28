@@ -1,0 +1,205 @@
+--- rpi-buildroot-clean/configs/trn_raspberrypi5_defconfig	2026-11-07 21:50:11.000000000 +0200
++++ rpi-buildroot-2026.08/configs/trn_raspberrypi5_defconfig	2026-12-27 20:18:33.773576920 +0200
+@@ -9,6 +9,8 @@
+ BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
+ BR2_TARGET_GENERIC_ROOT_PASSWD="root"
+ BR2_SYSTEM_DHCP="eth0"
++BR2_TARGET_TZ_INFO=y
++BR2_TARGET_LOCALTIME="Asia/Jerusalem"
+ BR2_ROOTFS_OVERLAY="board/raspberrypi5/logtel-overlay"
+ BR2_ROOTFS_POST_BUILD_SCRIPT="board/raspberrypi5/post-build.sh"
+ BR2_ROOTFS_POST_IMAGE_SCRIPT="board/raspberrypi5/post-image.sh"
+@@ -31,9 +33,15 @@
+ BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="board/raspberrypi5/config_5.txt"
+ BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="board/raspberrypi5/cmdline_5.txt"
+ BR2_PACKAGE_I2C_TOOLS=y
++BR2_PACKAGE_C_PERIPHERY=y
+ BR2_PACKAGE_LIBGPIOD=y
+ BR2_PACKAGE_LIBGPIOD_TOOLS=y
++BR2_PACKAGE_RC_VEHICLE=y
++BR2_PACKAGE_DROPBEAR=y
++BR2_PACKAGE_GESFTPSERVER=y
+ BR2_PACKAGE_IW=y
++BR2_PACKAGE_NTP=y
++BR2_PACKAGE_NTP_NTPQ=y
+ BR2_PACKAGE_WIRELESS_REGDB=y
+ BR2_PACKAGE_WPA_SUPPLICANT=y
+ BR2_PACKAGE_WPA_SUPPLICANT_WEXT=y
+@@ -49,8 +57,11 @@
+ BR2_PACKAGE_WPA_SUPPLICANT_WPA_CLIENT_SO=y
+ BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE=y
+ BR2_PACKAGE_WPA_SUPPLICANT_WEP=y
++BR2_PACKAGE_SCREEN=y
+ BR2_PACKAGE_KMOD=y
+ BR2_PACKAGE_KMOD_TOOLS=y
++BR2_PACKAGE_MONIT=y
++BR2_PACKAGE_SYSLOG_NG=y
+ BR2_TARGET_ROOTFS_EXT2=y
+ BR2_TARGET_ROOTFS_EXT2_4=y
+ BR2_TARGET_ROOTFS_EXT2_SIZE="120M"
+--- rpi-buildroot-clean/package/Config.in	2026-09-04 18:31:57.000000000 +0300
++++ rpi-buildroot-2026.08/package/Config.in	2026-12-27 20:18:33.279576043 +0200
+@@ -1,5 +1,4 @@
+ menu "Target packages"
+-
+ 	source "package/busybox/Config.in"
+ 	source "package/skeleton/Config.in"
+ 	source "package/skeleton-custom/Config.in"
+@@ -2368,6 +2367,7 @@
+ endmenu
+ 
+ menu "Miscellaneous"
++	source "package/rc-vehicle/Config.in"
+ 	source "package/aespipe/Config.in"
+ 	source "package/bc/Config.in"
+ 	source "package/bitcoin/Config.in"
+--- rpi-buildroot-clean/package/rc-vehicle/Config.in	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/package/rc-vehicle/Config.in	2026-12-27 20:18:33.213575926 +0200
+@@ -0,0 +1,8 @@
++config BR2_PACKAGE_RC_VEHICLE
++    bool "rc-vehicle"
++    depends on BR2_TOOLCHAIN_HAS_THREADS
++    depends on BR2_PACKAGE_LIBGPIOD
++    depends on BR2_PACKAGE_C_PERIPHERY
++    depends on BR2_PACKAGE_NCURSES
++    help
++      RC Vehicle control application for Raspberry Pi 5.
+\ No newline at end of file
+--- rpi-buildroot-clean/package/rc-vehicle/rc-vehicle.mk	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/package/rc-vehicle/rc-vehicle.mk	2026-12-27 20:18:33.213575926 +0200
+@@ -0,0 +1,14 @@
++RC_VEHICLE_VERSION = v1.0
++RC_VEHICLE_SITE = https://github.com/Orelgigi/Rc-vehicle.git
++RC_VEHICLE_SITE_METHOD = git
++RC_VEHICLE_DEPENDENCIES = libgpiod c-periphery ncurses
++
++define RC_VEHICLE_BUILD_CMDS
++	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CC="$(TARGET_CC)" rc_vehicle
++endef
++
++define RC_VEHICLE_INSTALL_TARGET_CMDS
++	$(INSTALL) -D -m 0755 $(@D)/rc_vehicle $(TARGET_DIR)/usr/bin/rc_vehicle
++endef
++
++$(eval $(generic-package))
+\ No newline at end of file
+--- rpi-buildroot-clean/board/raspberrypi/config_5.txt	2026-11-06 20:38:05.000000000 +0200
++++ rpi-buildroot-2026.08/board/raspberrypi/config_5.txt	2026-12-27 20:18:33.045575628 +0200
+@@ -16,3 +16,9 @@
+ # Enable UART0 for serial console on ttyAMA0
+ dtparam=uart0=on
+ enable_rp1_uart=1
++
++# Enable I2C
++dtparam=i2c_arm=on
++# Enable PWM
++dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
++
+--- rpi-buildroot-clean/board/raspberrypi/logtel-overlay/etc/init.d/S00rc-logs	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/board/raspberrypi/logtel-overlay/etc/init.d/S00rc-logs	2026-12-27 20:18:33.045575628 +0200
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# BusyBox init runs this before S01syslog-ng.
++case "$1" in
++    start)
++        mkdir -p /run/rc-logs || exit 1
++        grep -q ' /run/rc-logs tmpfs ' /proc/mounts ||
++            mount -t tmpfs -o size=1m,noswap,mode=0755 tmpfs /run/rc-logs || exit 1
++        mkdir -p /run/rc-logs/files
++        ;;
++esac
+--- rpi-buildroot-clean/board/raspberrypi/logtel-overlay/etc/init.d/S30rc-vehicle	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/board/raspberrypi/logtel-overlay/etc/init.d/S30rc-vehicle	2026-12-27 20:18:33.045575628 +0200
+@@ -0,0 +1,51 @@
++#!/bin/sh
++
++export PATH=/usr/sbin:/usr/bin:/sbin:/bin
++export HOME=/root
++export TERM=xterm
++
++FLAG=/run/rc_vehicle.enabled
++
++case "$1" in
++
++    start)
++	chmod 600 /etc/monitrc || exit 1    
++        touch "$FLAG" || exit 1
++        exec monit -c /etc/monitrc
++        ;;
++
++    run)
++        [ -f "$FLAG" ] || exit 0
++        pidof rc_vehicle >/dev/null && exit 0
++
++        exec /usr/bin/screen -dmS vehicle /bin/sh -c '
++            export TERM=screen
++            stty rows 24 cols 80 || exit 1
++
++            /usr/bin/rc_vehicle && rm -f /run/rc_vehicle.enabled
++        '
++        ;;
++
++    terminate)
++        pid=$(pidof rc_vehicle) || exit 0
++
++        case "$pid" in
++            ''|*[!0-9]*) exit 1 ;;
++        esac
++
++        [ "$(readlink "/proc/$pid/exe")" = /usr/bin/rc_vehicle ] ||
++            exit 1
++
++        kill -KILL "$pid"
++        ;;
++
++    stop)
++        rm -f "$FLAG"
++        exec monit -c /etc/monitrc quit
++        ;;
++
++    *)
++        exit 1
++        ;;
++
++esac
+--- rpi-buildroot-clean/board/raspberrypi/logtel-overlay/etc/syslog-ng.conf	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/board/raspberrypi/logtel-overlay/etc/syslog-ng.conf	2026-12-27 20:18:33.046575630 +0200
+@@ -0,0 +1,21 @@
++@version: 4.12
++
++# Buildroot 2026.08 default inputs.
++source s_sys {
++    file("/proc/kmsg" program_override("kernel"));
++    unix-stream("/dev/log");
++    internal();
++};
++
++# Route only this program to the dedicated RAM filesystem.
++filter f_vehicle { facility(local0) and program("^rc_vehicle$"); };
++destination d_vehicle {
++    file("/run/rc-logs/files/vehicle.log"
++         flush-lines(1)
++         logrotate(enable(yes) size(262144) rotations(2)));
++};
++log { source(s_sys); filter(f_vehicle); destination(d_vehicle); flags(final); };
++
++# Keep other system messages on the usual path.
++destination d_all { file("/var/log/messages"); };
++log { source(s_sys); destination(d_all); };
+--- rpi-buildroot-clean/board/raspberrypi/logtel-overlay/etc/monitrc	1970-01-01 02:00:00.000000000 +0200
++++ rpi-buildroot-2026.08/board/raspberrypi/logtel-overlay/etc/monitrc	2026-12-27 20:18:33.046575630 +0200
+@@ -0,0 +1,14 @@
++set daemon 1
++set log syslog
++
++check file vehicle_enabled with path /run/rc_vehicle.enabled
++    if does not exist then alert
++
++check process rc_vehicle matching "^/usr/bin/rc_vehicle$"
++    depends on vehicle_enabled
++
++    start program = "/etc/init.d/S30rc-vehicle run"
++    stop program = "/etc/init.d/S30rc-vehicle terminate"
++
++    if does not exist for 3 cycles then start
++    if threads < 3 for 2 cycles then restart

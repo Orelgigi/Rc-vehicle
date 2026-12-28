@@ -1,0 +1,14 @@
+set daemon 1
+set log syslog
+
+check file vehicle_enabled with path /run/rc_vehicle.enabled
+    if does not exist then alert
+
+check process rc_vehicle matching "^/usr/bin/rc_vehicle$"
+    depends on vehicle_enabled
+
+    start program = "/etc/init.d/S30rc-vehicle run"
+    stop program = "/etc/init.d/S30rc-vehicle terminate"
+
+    if does not exist for 3 cycles then start
+    if threads < 3 for 2 cycles then restart

@@ -1,0 +1,11 @@
+#!/bin/sh
+# BusyBox init runs this before S01syslog-ng.
+# output/target/etc/init.d/S00rc-logs
+case "$1" in
+    start)
+        mkdir -p /run/rc-logs || exit 1
+        grep -q ' /run/rc-logs tmpfs ' /proc/mounts ||
+            mount -t tmpfs -o size=1m,noswap,mode=0755 tmpfs /run/rc-logs || exit 1
+        mkdir -p /run/rc-logs/files
+        ;;
+esac
