@@ -7,3 +7,6 @@ dl/
 output/
 .config
 gitToken.txt
+patch/
+package/
+overlay/
