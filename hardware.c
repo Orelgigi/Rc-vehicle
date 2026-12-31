@@ -74,6 +74,12 @@ int set_motors(Drive drive, Steering steering)
         steering == current_steering)
         return 0;
 
+    /* Restore driving PWM before moving */
+    if (current_drive == HALT && drive != HALT)
+    {
+        if (pwm_set_duty_cycle(pwm[ENA], DUTY_PERCENT / 100.0) < 0)
+            return -1;
+    }
     int pins[] = {
         drive == FORWARD,
         drive == REVERSE,
@@ -83,6 +89,13 @@ int set_motors(Drive drive, Steering steering)
 
     if (gpiod_line_set_value_bulk(&directions, pins) < 0)
         return -1;
+
+    /* Full dynamic braking */
+    if (drive == HALT && current_drive != HALT)
+    {
+        if (pwm_set_duty_cycle(pwm[ENA], 1.0) < 0)
+            return -1;
+    }
 
     current_drive = drive;
     current_steering = steering;
